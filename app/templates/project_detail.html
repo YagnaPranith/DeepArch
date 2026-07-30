@@ -1,0 +1,22 @@
+{% extends 'base.html' %}
+{% block body %}
+<main class="app-shell">
+  <aside><a class="brand" href="/dashboard"><span>*</span> AutoPilot ML</a><div class="side-label">WORKSPACE</div><a class="side-item active" href="/dashboard">Projects</a><div class="side-bottom"><div class="avatar">{{ user.name[0]|upper }}</div><div><strong>{{ user.name }}</strong><small>{{ user.email }}</small></div><form action="/logout" method="post"><button title="Sign out">Exit</button></form></div></aside>
+  <section class="workspace project-workspace">
+    <a class="back-link" href="/dashboard">&larr; All projects</a>
+    <header><div><p class="eyebrow">PROJECT WORKSPACE</p><h1>{{ project.name }}</h1><p>{{ project.description or 'Add a prompt and datasets to start building your experiment.' }}</p></div><form action="/projects/{{ project.id }}/delete" method="post" onsubmit="return confirm('Delete this project, its prompt, and all datasets? This cannot be undone.');"><button class="delete-project" type="submit">Delete project</button></form></header>
+    {% if uploaded %}<p class="alert success">Dataset uploaded and stored locally with its original filename.</p>{% endif %}
+    {% if dataset_deleted %}<p class="alert success">Dataset removed from local storage and MySQL.</p>{% endif %}
+    {% if upload_error %}<p class="alert error">{{ upload_error }}</p>{% endif %}
+    {% if prompt_saved %}<p class="alert success">Project prompt saved.</p>{% endif %}
+    <div class="detail-grid">
+      <section class="detail-panel">
+        <div class="panel-heading"><div><p class="eyebrow">DATASETS</p><h2>Uploaded files</h2></div><span class="count">{{ project.datasets|length }}</span></div>
+        {% for dataset in project.datasets %}<div class="dataset-file"><span class="file-icon">File</span><div><strong>{{ dataset.original_name }}</strong><small>{{ dataset.file_type|upper }} &middot; {{ (dataset.size_bytes / 1024)|round(1) }} KB</small></div><form action="/datasets/{{ dataset.id }}/delete" method="post" onsubmit="return confirm('Delete {{ dataset.original_name }}? This cannot be undone.');"><button class="delete-button" type="submit">Delete</button></form></div>{% else %}<p class="empty-copy">No dataset yet. Upload your first file below.</p>{% endfor %}
+        <form class="detail-upload" action="/projects/{{ project.id }}/datasets" method="post" enctype="multipart/form-data"><input id="dataset-file" type="file" name="dataset" accept=".csv,.xlsx,.xls,.txt,.json,.zip" required><label for="dataset-file">+ Select dataset <small>CSV &middot; Excel &middot; TXT &middot; JSON &middot; ZIP</small></label><button class="primary" type="submit">Upload</button></form>
+      </section>
+      <section class="detail-panel prompt-panel"><p class="eyebrow">OPTIONAL PROMPT</p><h2>What do you want to learn?</h2><p class="panel-description">Describe the goal in plain language. The next AutoML stage will use it to guide pipeline selection and explain results.</p><form action="/projects/{{ project.id }}/prompt" method="post"><textarea name="prompt" placeholder="Example: Predict employee salary, identify important features, and recommend the best model.">{{ prompt }}</textarea><button class="primary" type="submit">Save prompt -&gt;</button></form></section>
+    </div>
+  </section>
+</main>
+{% endblock %}

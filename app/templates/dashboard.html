@@ -1,0 +1,30 @@
+{% extends 'base.html' %}
+{% block body %}
+<main class="app-shell">
+  <aside>
+    <a class="brand" href="/dashboard"><span>*</span> AutoPilot ML</a>
+    <div class="side-label">WORKSPACE</div>
+    <a class="side-item active" href="/dashboard">Projects</a>
+    <a class="side-item muted" href="#">Dataset library</a>
+    <div class="side-bottom"><div class="avatar">{{ user.name[0]|upper }}</div><div><strong>{{ user.name }}</strong><small>{{ user.email }}</small></div><form action="/logout" method="post"><button title="Sign out">Exit</button></form></div>
+  </aside>
+  <section class="workspace">
+    <header><div><p class="eyebrow">YOUR WORKSPACE</p><h1>Good to see you, {{ user.name.split(' ')[0] }}.</h1><p>Every upload is private, local, and ready for the next pipeline stage.</p></div><button class="primary new-project" data-modal="project-modal">+ New project</button></header>
+    {% if project_error %}<p class="alert error">{{ project_error }}</p>{% endif %}
+    {% if project_deleted %}<p class="alert success">Project, its datasets, and its saved prompt were deleted.</p>{% endif %}
+    <div class="project-grid">
+      {% for project in projects %}
+      <a class="project-card project-link" href="/projects/{{ project.id }}">
+        <div class="project-head"><span class="project-icon">Data</span><span class="status">SETUP</span></div>
+        <h2>{{ project.name }}</h2><p>{{ project.description or 'No description yet. Add a dataset to begin.' }}</p>
+        <div class="dataset-preview">{% if project.datasets %}{{ project.datasets|length }} uploaded dataset{{ '' if project.datasets|length == 1 else 's' }}{% else %}Open project to add a dataset{% endif %}<span>-&gt;</span></div>
+        <footer><span>{{ project.created_at.strftime('%d %b %Y') }}</span><span>Open project</span></footer>
+      </a>
+      {% else %}
+      <div class="empty-state"><div>*</div><h2>Your first project starts here.</h2><p>Create a project, upload a dataset, and Day 2 will automatically inspect its structure.</p><button class="primary" data-modal="project-modal">Create your first project</button></div>
+      {% endfor %}
+    </div>
+  </section>
+</main>
+<div id="project-modal" class="modal"><div class="modal-card"><button class="close" data-close>&times;</button><p class="eyebrow">NEW PROJECT</p><h2>Give your experiment a home.</h2><form action="/projects" method="post"><label>Project name<input name="name" placeholder="e.g. Customer churn study" required></label><label>Description <small>(optional)</small><textarea name="description" placeholder="What do you want to learn from this data?"></textarea></label><button class="primary" type="submit">Create project -&gt;</button></form></div></div>
+{% endblock %}

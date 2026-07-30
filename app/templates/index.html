@@ -1,0 +1,11 @@
+{% extends 'base.html' %}
+{% block body %}
+<main class="landing"><nav><a class="brand" href="/"><span>✦</span> AutoPilot ML</a><a class="nav-link" href="#how">How it works</a></nav>
+  <section class="hero"><div class="hero-copy"><p class="eyebrow">LOCAL-FIRST AUTOML WORKSPACE</p><h1>From raw data<br>to <em>real insight.</em></h1><p class="lead">Upload a dataset. Build a project. Let your local AutoML pipeline find the strongest model—without cloud APIs or code.</p><div class="chips"><span>Private by design</span><span>MySQL history</span><span>ML + DL ready</span></div></div>
+  <div class="auth-card"><div class="tabs"><button class="tab active" data-tab="login">Sign in</button><button class="tab" data-tab="signup">Create account</button></div>
+    {% if auth_error %}<p class="alert error">{{ auth_error }}</p>{% endif %}
+    <form id="login" class="auth-form active" action="/login" method="post"><label>Email<input type="email" name="email" placeholder="you@example.com" required></label><label>Password<input type="password" name="password" placeholder="Your password" required></label><button class="primary" type="submit">Enter workspace <span>→</span></button></form>
+    <form id="signup" class="auth-form" action="/signup" method="post"><label>Full name<input type="text" name="name" placeholder="Your name" required minlength="2"></label><label>Email<input type="email" name="email" placeholder="you@example.com" required></label><label>Password<input type="password" name="password" placeholder="8 or more characters" required minlength="8"></label><button class="primary" type="submit">Create workspace <span>→</span></button></form>
+  </div></section>
+  <section id="how" class="steps"><article><b>01</b><h3>Create</h3><p>Organize every experiment in a dedicated project.</p></article><article><b>02</b><h3>Upload</h3><p>Store CSV, Excel, text, JSON or image archives locally.</p></article><article><b>03</b><h3>Discover</h3><p>Day 2 introduces automatic analysis and model selection.</p></article></section>
+</main>{% endblock %}
