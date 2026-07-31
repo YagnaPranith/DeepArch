@@ -13,6 +13,7 @@ from app.models.project import Project
 from app.models.project_prompt import ProjectPrompt
 from app.models.user import User
 from app.services.auth import current_user
+from app.services.analyzer import analyze_dataset
 from app.services.storage import delete_upload, remove_empty_project_folder, save_upload
 
 router = APIRouter()
@@ -50,9 +51,16 @@ async def upload_dataset(project_id: int, request: Request, dataset: UploadFile 
     except Exception as exc:
         message = str(exc.detail) if hasattr(exc, "detail") else "Unable to upload file."
         return RedirectResponse(f"/projects/{project.id}?{urlencode({'upload_error': message})}", status_code=303)
-    db.add(Dataset(original_name=dataset.filename or "dataset", stored_path=stored_path, file_type=file_type, size_bytes=size_bytes, project_id=project.id))
+    saved_dataset = Dataset(original_name=dataset.filename or "dataset", stored_path=stored_path, file_type=file_type, size_bytes=size_bytes, project_id=project.id)
+    db.add(saved_dataset)
     db.commit()
-    return RedirectResponse(f"/projects/{project.id}?uploaded=1", status_code=303)
+    db.refresh(saved_dataset)
+    prompt_record = db.scalar(select(ProjectPrompt).where(ProjectPrompt.project_id == project.id))
+    try:
+        analyze_dataset(db, saved_dataset, prompt_record.content if prompt_record else "")
+    except Exception:
+        return RedirectResponse(f"/projects/{project.id}?uploaded=1&analysis_error=1", status_code=303)
+    return RedirectResponse(f"/projects/{project.id}?uploaded=1&analyzed=1", status_code=303)
 
 
 @router.get("/projects/{project_id}")
@@ -61,7 +69,7 @@ def project_detail(project_id: int, request: Request, db: Session = Depends(get_
     if isinstance(user, RedirectResponse):
         return user
     project = db.scalar(
-        select(Project).where(Project.id == project_id, Project.owner_id == user.id).options(selectinload(Project.datasets))
+        select(Project).where(Project.id == project_id, Project.owner_id == user.id).options(selectinload(Project.datasets).selectinload(Dataset.analysis))
     )
     if not project:
         return RedirectResponse("/dashboard", status_code=303)
@@ -71,6 +79,8 @@ def project_detail(project_id: int, request: Request, db: Session = Depends(get_
         "project": project,
         "prompt": prompt.content if prompt else "",
         "uploaded": request.query_params.get("uploaded"),
+        "analyzed": request.query_params.get("analyzed"),
+        "analysis_error": request.query_params.get("analysis_error"),
         "upload_error": request.query_params.get("upload_error"),
         "dataset_deleted": request.query_params.get("dataset_deleted"),
         "prompt_saved": request.query_params.get("prompt_saved"),
@@ -92,6 +102,22 @@ def save_project_prompt(project_id: int, request: Request, prompt: str = Form(""
         db.add(ProjectPrompt(project_id=project.id, content=prompt.strip()))
     db.commit()
     return RedirectResponse(f"/projects/{project.id}?prompt_saved=1", status_code=303)
+
+
+@router.post("/datasets/{dataset_id}/analyze")
+def refresh_analysis(dataset_id: int, request: Request, db: Session = Depends(get_db)):
+    user = require_user(request, db)
+    if isinstance(user, RedirectResponse):
+        return user
+    dataset = db.scalar(select(Dataset).join(Project).where(Dataset.id == dataset_id, Project.owner_id == user.id))
+    if not dataset:
+        return RedirectResponse("/dashboard", status_code=303)
+    prompt_record = db.scalar(select(ProjectPrompt).where(ProjectPrompt.project_id == dataset.project_id))
+    try:
+        analyze_dataset(db, dataset, prompt_record.content if prompt_record else "")
+    except Exception:
+        return RedirectResponse(f"/projects/{dataset.project_id}?analysis_error=1", status_code=303)
+    return RedirectResponse(f"/projects/{dataset.project_id}?analyzed=1", status_code=303)
 
 
 @router.post("/datasets/{dataset_id}/delete")

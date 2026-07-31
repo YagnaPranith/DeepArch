@@ -18,3 +18,4 @@ class Dataset(Base):
     uploaded_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
     project = relationship("Project", back_populates="datasets")
+    analysis = relationship("DatasetAnalysis", back_populates="dataset", cascade="all, delete-orphan", uselist=False)
