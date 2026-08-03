@@ -14,6 +14,8 @@ class Settings(BaseSettings):
     database_url: str
     max_upload_size_mb: int = 100
     data_storage_dir: Path = BASE_DIR.parent / "AutoPilotMLData"
+    max_archive_files: int = 2_000
+    max_archive_size_mb: int = 500
 
     model_config = SettingsConfigDict(env_file=BASE_DIR / ".env", extra="ignore")
 

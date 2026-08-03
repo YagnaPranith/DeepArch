@@ -20,7 +20,7 @@
       </section>
       <section class="detail-panel prompt-panel"><p class="eyebrow">OPTIONAL PROMPT</p><h2>What do you want to learn?</h2><p class="panel-description">Describe the goal in plain language. Analysis uses your prompt to identify likely targets and choose the right local ML or DL pipeline.</p><form action="/projects/{{ project.id }}/prompt" method="post"><textarea name="prompt" placeholder="Example: Predict employee salary, identify important features, and recommend the best model.">{{ prompt }}</textarea><button class="primary" type="submit">Save prompt -&gt;</button></form></section>
     </div>
-    <section class="analysis-area"><div class="analysis-heading"><div><p class="eyebrow">DAY 2 - DATASET ANALYSIS</p><h2>Automatic pipeline decision</h2><p>Every result is generated locally from your dataset and prompt.</p></div><span class="local-badge">LOCAL ONLY</span></div>
+    <section class="analysis-area"><div class="analysis-heading"><div><p class="eyebrow">DAY 3 - INGESTION &amp; PREPROCESSING</p><h2>Automatic pipeline decision</h2><p>Every result is generated locally from your dataset and prompt. ZIP files are extracted and scanned recursively.</p></div><span class="local-badge">LOCAL ONLY</span></div>
       {% for dataset in project.datasets %}
         {% if dataset.analysis %}
         <article class="analysis-card"><div class="analysis-card-title"><div><span class="dataset-tag">{{ dataset.original_name }}</span><h3>{{ dataset.analysis.dataset_type }} dataset</h3></div><form action="/datasets/{{ dataset.id }}/analyze" method="post"><button class="quiet-button" type="submit">Refresh analysis</button></form></div>

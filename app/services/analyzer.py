@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import json
 import re
+import shutil
 import zipfile
+from collections import Counter
 from pathlib import Path
 from typing import Any
 
@@ -14,6 +16,7 @@ from sqlalchemy.orm import Session
 
 from app.models.dataset import Dataset
 from app.models.dataset_analysis import DatasetAnalysis
+from app.core.config import settings
 
 IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".bmp", ".gif", ".webp"}
 TARGET_HINTS = ("target", "label", "class", "outcome", "result", "churn", "salary", "price", "score", "y")
@@ -94,18 +97,78 @@ def _text_analysis(path: Path) -> dict[str, Any]:
     }
 
 
-def _image_archive_analysis(path: Path) -> dict[str, Any]:
-    with zipfile.ZipFile(path) as archive:
-        files = [name for name in archive.namelist() if not name.endswith("/")]
-    image_files = [name for name in files if Path(name).suffix.lower() in IMAGE_EXTENSIONS]
-    classes = sorted({Path(name).parts[0] for name in image_files if len(Path(name).parts) > 1})
+def _safe_extract_archive(path: Path) -> tuple[Path, list[Path]]:
+    """Extract a ZIP locally after checking paths and expansion limits."""
+    extracted_root = path.parent / f"{path.stem}_extracted"
+    extracted_root.mkdir(parents=True, exist_ok=True)
+    root = extracted_root.resolve()
+    try:
+        with zipfile.ZipFile(path) as archive:
+            members = [member for member in archive.infolist() if not member.is_dir()]
+            total_size = sum(member.file_size for member in members)
+            if len(members) > settings.max_archive_files:
+                raise ValueError(f"Archive contains more than {settings.max_archive_files:,} files.")
+            if total_size > settings.max_archive_size_mb * 1024 * 1024:
+                raise ValueError(f"Archive expands beyond the {settings.max_archive_size_mb} MB safety limit.")
+            for member in members:
+                source_name = Path(member.filename)
+                if source_name.suffix.lower() == ".zip":
+                    continue  # Nested archives are never expanded automatically.
+                destination = (extracted_root / source_name).resolve()
+                if root not in destination.parents:
+                    raise ValueError("Unsafe archive path was rejected.")
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                with archive.open(member) as source, destination.open("wb") as target:
+                    shutil.copyfileobj(source, target)
+    except zipfile.BadZipFile as exc:
+        raise ValueError("The uploaded ZIP file is invalid.") from exc
+    return extracted_root, [file for file in extracted_root.rglob("*") if file.is_file()]
+
+
+def _archive_analysis(path: Path, prompt: str) -> dict[str, Any]:
+    extracted_root, files = _safe_extract_archive(path)
+    image_files = [file for file in files if file.suffix.lower() in IMAGE_EXTENSIONS]
+    tabular_files = [file for file in files if file.suffix.lower() in {".csv", ".xlsx", ".xls"}]
+    text_files = [file for file in files if file.suffix.lower() in {".txt", ".json"}]
+    extension_counts = Counter(file.suffix.lower() or "no extension" for file in files)
+    folder_count = len({file.parent for file in files})
+    maximum_depth = max((len(file.relative_to(extracted_root).parts) for file in files), default=0)
+    common_summary = {
+        "archive_files": len(files),
+        "folder_count": folder_count,
+        "maximum_folder_depth": maximum_depth,
+        "extracted_to": str(extracted_root),
+        "extension_counts": ", ".join(f"{extension}: {count}" for extension, count in extension_counts.most_common(8)),
+    }
+    if image_files and not tabular_files and not text_files:
+        classes = sorted({file.parent.name for file in image_files if file.parent != extracted_root})
+        return {
+            "dataset_type": "Image",
+            "problem_type": "image classification" if len(classes) > 1 else "image analysis",
+            "selected_pipeline": "Local CNN image pipeline",
+            "target_column": None,
+            "summary": {**common_summary, "image_files": len(image_files), "detected_classes": len(classes), "class_names": classes[:25]},
+            "preprocessing_steps": ["Validate extracted images", "Resize images", "Normalize pixel values", "Create train-validation split", "Apply image augmentation"],
+        }
+    if tabular_files and not image_files and not text_files:
+        result = inspect_dataset(tabular_files[0], tabular_files[0].suffix.lower().lstrip("."), prompt)
+        result["summary"].update(common_summary)
+        result["summary"]["detected_tabular_files"] = len(tabular_files)
+        result["preprocessing_steps"].insert(0, "Recursively discover extracted tabular files")
+        return result
+    if text_files and not image_files and not tabular_files:
+        result = _text_analysis(text_files[0])
+        result["summary"].update(common_summary)
+        result["summary"]["detected_text_files"] = len(text_files)
+        result["preprocessing_steps"].insert(0, "Recursively discover extracted text files")
+        return result
     return {
-        "dataset_type": "Image" if image_files else "Archive",
-        "problem_type": "image classification" if image_files and len(classes) > 1 else "image analysis" if image_files else "unknown",
-        "selected_pipeline": "Local CNN image pipeline" if image_files else "Manual review required",
+        "dataset_type": "Mixed archive",
+        "problem_type": "multiple data types",
+        "selected_pipeline": "Manual dataset selection required",
         "target_column": None,
-        "summary": {"archive_files": len(files), "image_files": len(image_files), "detected_classes": len(classes), "class_names": classes[:25]},
-        "preprocessing_steps": ["Resize images", "Normalize pixel values", "Create train-validation split", "Apply image augmentation"] if image_files else ["Inspect archive contents"],
+        "summary": {**common_summary, "image_files": len(image_files), "tabular_files": len(tabular_files), "text_files": len(text_files)},
+        "preprocessing_steps": ["Recursively inspect all extracted files", "Separate files by data type", "Select one detected modality before training"],
     }
 
 
@@ -122,7 +185,7 @@ def inspect_dataset(path: Path, file_type: str, prompt: str = "") -> dict[str, A
     if file_type == "txt":
         return _text_analysis(path)
     if file_type == "zip":
-        return _image_archive_analysis(path)
+        return _archive_analysis(path, prompt)
     raise ValueError(f"Unsupported analysis format: {file_type}")
 
 
